@@ -4,31 +4,36 @@ use bevy::{
     remote::{RemotePlugin, http::RemoteHttpPlugin},
 };
 
+use crate::background::BackgrounPlugin;
 use crate::pipes::PipesPlugin;
 
 pub const CANVAS_SIZE: Vec2 = Vec2::new(480.0, 270.0);
 pub const PLAYER_SIZE: f32 = 25.0;
 pub const PLAYER_START_POS: Vec3 = Vec3::new(-CANVAS_SIZE.x / 4.0, 0.0, 5.0);
+pub const GROUND_HEIGHT: f32 = 16.0;
 
+mod background;
 mod pipes;
 
 fn main() {
     App::new()
         .add_plugins((
-            DefaultPlugins,
+            DefaultPlugins.set(ImagePlugin::default_nearest()),
             RemotePlugin::default(),
             RemoteHttpPlugin::default(),
         ))
         .init_state::<GameState>()
         .insert_resource(Score(0))
         .insert_resource(RestartTimer(Timer::from_seconds(1.3, TimerMode::Once)))
-        .add_plugins(PipesPlugin)
-        .add_systems(Startup, setup)
+        .add_plugins((PipesPlugin, BackgrounPlugin))
+        .add_systems(Startup, (setup, spawn_bird, setup_gizmos))
         .add_systems(PreUpdate, (flap).run_if(in_state(GameState::Play)))
         .add_systems(Update, (apply_gravity, apply_up_velocity).chain())
         .add_systems(
             Update,
             (
+                animate_bird,
+                rotate_bird,
                 toggle_gizmos,
                 tick_restart_timer.run_if(in_state(GameState::GameOver)),
             ),
@@ -76,7 +81,7 @@ struct ScoredEvent;
 #[derive(Component)]
 struct ScoreDisplay;
 
-fn setup(mut cmd: Commands, assets: Res<AssetServer>) {
+fn setup(mut cmd: Commands) {
     cmd.spawn((
         Camera2d,
         Projection::Orthographic(OrthographicProjection {
@@ -86,18 +91,6 @@ fn setup(mut cmd: Commands, assets: Res<AssetServer>) {
             },
             ..OrthographicProjection::default_2d()
         }),
-    ));
-
-    cmd.spawn((
-        Sprite {
-            image: assets.load("bird.png"),
-            custom_size: Some(Vec2::splat(PLAYER_SIZE)),
-            ..default()
-        },
-        Transform::default().with_translation(PLAYER_START_POS),
-        Player,
-        Gravity(500.0),
-        UpVelocity::default(),
     ));
 
     cmd.spawn((
@@ -117,6 +110,45 @@ fn setup(mut cmd: Commands, assets: Res<AssetServer>) {
             },
         )],
     ));
+}
+
+fn spawn_bird(
+    mut cmd: Commands,
+    assets: Res<AssetServer>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+) {
+    cmd.spawn((
+        Sprite::from_atlas_image(
+            assets.load("bird.png"),
+            TextureAtlas {
+                layout: layouts.add(TextureAtlasLayout::from_grid(
+                    UVec2::splat(PLAYER_SIZE as u32),
+                    2,
+                    1,
+                    None,
+                    None,
+                )),
+                index: 0,
+            },
+        ),
+        Transform::default().with_translation(PLAYER_START_POS),
+        Player,
+        Gravity(500.0),
+        UpVelocity::default(),
+    ));
+}
+
+fn animate_bird(bird: Single<(&mut Sprite, &UpVelocity), With<Player>>) {
+    let (mut sprite, up_velocity) = bird.into_inner();
+    let Some(atlas) = sprite.texture_atlas.as_mut() else {
+        return;
+    };
+
+    if up_velocity.0 > 0.0 {
+        atlas.index = 1;
+    } else {
+        atlas.index = 0;
+    }
 }
 
 fn flap(
@@ -199,4 +231,14 @@ fn on_scored(
 ) {
     score.0 += 1;
     score_display.0 = score.0.to_string();
+}
+
+fn setup_gizmos(mut store: ResMut<GizmoConfigStore>) {
+    let (config, _) = store.config_mut::<DefaultGizmoConfigGroup>();
+    config.enabled = false;
+}
+
+fn rotate_bird(mut player: Single<(&mut Transform, &UpVelocity), With<Player>>) {
+    let calculated_velocity = Vec2::new(pipes::PIPE_SPEED, player.1.0 * 0.3);
+    player.0.rotation = Quat::from_rotation_z(calculated_velocity.to_angle());
 }

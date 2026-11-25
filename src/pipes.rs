@@ -2,19 +2,19 @@ use std::time::Duration;
 
 use bevy::{
     color::palettes::css::{BLUE, RED},
-    image::ImageLoaderSettings,
     prelude::*,
     sprite::Anchor,
     time::common_conditions::on_timer,
 };
 
-use crate::{CANVAS_SIZE, GameState, PLAYER_SIZE};
+use crate::{CANVAS_SIZE, GROUND_HEIGHT, GameState, PLAYER_SIZE};
 
 pub struct PipesPlugin;
 
 const PIPE_SIZE: Vec2 = Vec2::new(32., CANVAS_SIZE.y);
-const PIPE_GAP_SIZE: f32 = 100.0;
+const PIPE_GAP_SIZE: f32 = 70.0;
 pub const PIPE_SPEED: f32 = 100.0;
+pub const PIPE_DISTANCE: u64 = 14;
 
 #[derive(Component, Reflect)]
 struct Pipe;
@@ -27,13 +27,15 @@ struct ScoreZone;
 
 impl Plugin for PipesPlugin {
     fn build(&self, app: &mut App) {
+        let pipe_spawn_rate = PIPE_DISTANCE * 100;
+
         app.add_systems(
             Update,
             (
-                spawn_pipes.run_if(on_timer(Duration::from_millis(1000))),
+                spawn_pipes.run_if(on_timer(Duration::from_millis(pipe_spawn_rate))),
                 move_pipes,
                 check_column_collisions.after(crate::check_out_of_bounds),
-                despawn_pipes.run_if(on_timer(Duration::from_millis(1000))),
+                despawn_pipes.run_if(on_timer(Duration::from_millis(pipe_spawn_rate))),
             )
                 .chain()
                 .run_if(in_state(GameState::Play)),
@@ -43,15 +45,7 @@ impl Plugin for PipesPlugin {
 }
 
 fn spawn_pipes(mut cmd: Commands, assets: Res<AssetServer>, time: Res<Time>) {
-    let image: Handle<Image> = assets
-        .load_builder()
-        .with_settings(|settings: &mut ImageLoaderSettings| {
-            settings
-                .sampler
-                .get_or_init_descriptor()
-                .set_filter(bevy::image::ImageFilterMode::Nearest);
-        })
-        .load("pipe.png");
+    let image: Handle<Image> = assets.load("pipe.png");
 
     let image_mode = SpriteImageMode::Sliced(TextureSlicer {
         border: BorderRect::axes(8., 19.),
@@ -59,7 +53,7 @@ fn spawn_pipes(mut cmd: Commands, assets: Res<AssetServer>, time: Res<Time>) {
         ..default()
     });
 
-    let gap_y_pos = (time.elapsed_secs() * 4.2309875).sin() * CANVAS_SIZE.y / 4.;
+    let gap_y_pos = (time.elapsed_secs() * 4.2309875).sin() * CANVAS_SIZE.y / 4. + GROUND_HEIGHT;
 
     cmd.spawn((
         PipeColumn,
