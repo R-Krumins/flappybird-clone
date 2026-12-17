@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bevy = { version = "0.20.1", features = ["bevy_remote", "dynamic_linking"] }
+bevy = { version = "0.20.1", features = ["bevy_remote", "dynamic_linking", "wav"] }
 
 [profile.dev]
 opt-level = 1
