@@ -29,7 +29,7 @@ impl Plugin for MenuPlugin {
         app.add_sub_state::<MenuPage>()
             .add_systems(OnEnter(MenuPage::Main), main_menu_scene.spawn())
             .add_systems(OnEnter(GameState::GameOver), game_over_menu_scene.spawn())
-            .add_systems(OnEnter(MenuPage::Settings), settings_menu_scene.spawn())
+            .add_systems(OnEnter(MenuPage::Settings), spawn_settings_menu)
             .add_systems(
                 Update,
                 (
@@ -72,8 +72,8 @@ fn main_menu_scene() -> impl Scene {
     }
 }
 
-fn settings_menu_scene() -> impl Scene {
-    bsn! {
+fn spawn_settings_menu(mut cmd: Commands, settings: Res<SoundSettings>) {
+    cmd.spawn_scene(bsn! {
         DespawnOnExit::<MenuPage>(MenuPage::Settings)
         Node {
             width: percent(100),
@@ -90,11 +90,16 @@ fn settings_menu_scene() -> impl Scene {
                 font_smoothing: FontSmoothing::None,
             }
             --
-            @volume_slider("Background", AudioChannel::Music, 0.5)
+            @volume_slider("Background", AudioChannel::Music, settings.music)
             --
-            @volume_slider("Sound Effects", AudioChannel::Sfx, 0.5)
+            @volume_slider("Sound Effects", AudioChannel::Sfx, settings.sfx)
+            --
+            @button("Back")
+            on(|_: On<Activate>, mut next_state: ResMut<NextState<MenuPage>>|
+                next_state.set(MenuPage::Main)
+            )
         ]
-    }
+    });
 }
 
 fn game_over_menu_scene() -> impl Scene {
@@ -190,6 +195,17 @@ fn volume_slider(text: &str, channel: AudioChannel, value: f32) -> impl Scene {
                    left: px(value * 184.0)
                }
                BackgroundColor(Color::WHITE)
+               --
+               Text("")
+               TextFont {
+                   font_size: FontSize::Px(16.0),
+                   font_smoothing: FontSmoothing::None,
+               }
+               Node {
+                   position_type: PositionType::Absolute,
+                   right: px(0),
+                   bottom: percent(100)
+               }
            ]
         ]
     }
@@ -221,11 +237,15 @@ fn play_button_sound(buttons: Query<Entity, (With<Button>, Added<Pressed>)>, mut
 fn update_slider_visuals(
     sliders: Query<(&SliderValue, &Children), Changed<SliderValue>>,
     mut thumbs: Query<&mut Node, With<SliderThumb>>,
+    mut labels: Query<&mut Text>,
 ) {
     for (value, children) in &sliders {
         for child in children.iter() {
             if let Ok(mut node) = thumbs.get_mut(child) {
                 node.left = px(value.0 * 184.0);
+            }
+            if let Ok(mut label) = labels.get_mut(child) {
+                label.0 = format!("{:.0}%", value.0 * 100.0);
             }
         }
     }

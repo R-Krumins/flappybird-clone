@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 bevy = { version = "0.20.1", features = ["bevy_remote", "dynamic_linking", "wav"] }
+rand = "0.10.5"
 
 [profile.dev]
 opt-level = 1

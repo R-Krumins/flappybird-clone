@@ -82,18 +82,20 @@ fn play_sfx(
 ) {
     use PlaySfx::*;
     let requested_sfx = *e.event();
-    let (source, decibels) = match requested_sfx {
-        Crash => (&assets.crash, 0.0),
-        Click => (&assets.click, 0.0),
-        Flap => (&assets.flap, 0.0),
-        Score => (&assets.score, 0.0),
+    let (source, decibels, speed) = match requested_sfx {
+        Crash => (&assets.crash, 0.0, 1.0),
+        Click => (&assets.click, 0.0, 1.0),
+        Flap => (&assets.flap, -10.0, rand::random_range(0.90..=1.05)),
+        Score => (&assets.score, 0.0, rand::random_range(0.95..=1.05)),
     };
 
     let volume = settings.volume(AudioChannel::Sfx, Volume::Decibels(decibels));
 
     cmd.spawn((
         AudioPlayer::new(source.clone()),
-        PlaybackSettings::DESPAWN.with_volume(volume),
+        PlaybackSettings::DESPAWN
+            .with_volume(volume)
+            .with_speed(speed),
         AudioChannel::Sfx,
         BaseVolume(volume),
     ));
