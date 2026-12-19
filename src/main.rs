@@ -1,15 +1,15 @@
 use bevy::{
-    audio::Volume,
     camera::ScalingMode,
     prelude::*,
     remote::{RemotePlugin, http::RemoteHttpPlugin},
 };
 
-use crate::{background::BackgrounPlugin, menu::MenuPlugin, sound::BackgroundTracks};
 use crate::{
-    pipes::PipesPlugin,
-    sound::{SoundEffects, SoundPlugin},
+    background::BackgrounPlugin,
+    menu::MenuPlugin,
+    sound::{PlayMusic, PlaySfx},
 };
+use crate::{pipes::PipesPlugin, sound::SoundPlugin};
 
 pub const CANVAS_SIZE: Vec2 = Vec2::new(480.0, 270.0);
 pub const PLAYER_SIZE: f32 = 25.0;
@@ -101,7 +101,7 @@ struct ScoredEvent;
 #[derive(Component)]
 struct ScoreDisplay;
 
-fn setup(mut cmd: Commands, mut font: ResMut<Assets<Font>>, bg_tracks: Res<BackgroundTracks>) {
+fn setup(mut cmd: Commands, mut font: ResMut<Assets<Font>>) {
     font.insert(
         AssetId::<Font>::default(),
         Font::from_bytes(include_bytes!("../assets/font.ttf").to_vec()),
@@ -138,7 +138,7 @@ fn setup(mut cmd: Commands, mut font: ResMut<Assets<Font>>, bg_tracks: Res<Backg
         )],
     ));
 
-    cmd.spawn(bg_tracks.play_next());
+    cmd.trigger(PlayMusic::Track1);
 }
 
 fn spawn_bird(
@@ -184,12 +184,11 @@ fn flap(
     mut player_up_velocity: Single<&mut UpVelocity, With<Player>>,
     input: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
-    sound_effects: Res<SoundEffects>,
     mut cmd: Commands,
 ) {
     if input.just_pressed(KeyCode::Space) || mouse.just_pressed(MouseButton::Left) {
         player_up_velocity.0 = 200.0;
-        cmd.spawn(sound_effects.flap.play_new());
+        cmd.trigger(PlaySfx::Flap);
     }
 }
 
@@ -229,7 +228,6 @@ fn reset_game(
 fn on_died(
     _: On<DiedEvent>,
     mut next_state: ResMut<NextState<GameState>>,
-    sound_effects: Res<SoundEffects>,
     camera: Single<(Entity, &Transform), With<Camera2d>>,
     mut cmd: Commands,
 ) {
@@ -241,7 +239,7 @@ fn on_died(
         origin: transform.translation,
     });
 
-    cmd.spawn(sound_effects.crash.play_new());
+    cmd.trigger(PlaySfx::Crash);
 
     next_state.set(GameState::Died);
 }
@@ -300,12 +298,11 @@ fn on_scored(
     _: On<ScoredEvent>,
     mut score_display: Single<&mut Text, With<ScoreDisplay>>,
     mut score: ResMut<Score>,
-    sound_effects: Res<SoundEffects>,
     mut cmd: Commands,
 ) {
     score.0 += 1;
     score_display.0 = score.0.to_string();
-    cmd.spawn(sound_effects.point.play_new());
+    cmd.trigger(PlaySfx::Score);
 }
 
 fn setup_gizmos(mut store: ResMut<GizmoConfigStore>) {

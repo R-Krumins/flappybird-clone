@@ -1,82 +1,169 @@
-use bevy::prelude::*;
+use bevy::{audio::Volume, prelude::*};
 
 pub struct SoundPlugin;
 
-#[derive(Resource)]
-pub struct SoundEffects {
-    pub flap: SoundEffect,
-    pub click: SoundEffect,
-    pub crash: SoundEffect,
-    pub point: SoundEffect,
+#[derive(Event, Clone, Copy)]
+pub enum PlaySfx {
+    Crash,
+    Click,
+    Flap,
+    Score,
+}
+
+#[derive(Event, Clone, Copy)]
+pub enum PlayMusic {
+    Track1,
 }
 
 #[derive(Resource)]
-pub struct BackgroundTracks {
-    tracks: Vec<Handle<AudioSource>>,
+struct AudioAssets {
+    crash: Handle<AudioSource>,
+    click: Handle<AudioSource>,
+    flap: Handle<AudioSource>,
+    score: Handle<AudioSource>,
+    bg_track_1: Handle<AudioSource>,
 }
 
-pub struct SoundEffect {
-    handle: Handle<AudioSource>,
-    volume: f32,
+#[derive(Resource)]
+pub struct SoundSettings {
+    pub music: f32,
+    pub sfx: f32,
 }
+
+impl Default for SoundSettings {
+    fn default() -> Self {
+        Self {
+            music: 0.5,
+            sfx: 0.8,
+        }
+    }
+}
+
+#[derive(Component, Clone, Copy)]
+pub enum AudioChannel {
+    Music,
+    Sfx,
+}
+
+#[derive(Component)]
+struct BackgroundMusic;
+
+#[derive(Component)]
+struct BaseVolume(Volume);
 
 impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<SoundEffects>()
-            .init_resource::<BackgroundTracks>();
+        app.insert_resource(SoundSettings::default())
+            .add_systems(PreStartup, load_audio)
+            .add_systems(
+                PostUpdate,
+                update_volumes.run_if(resource_changed::<SoundSettings>),
+            )
+            .add_observer(play_sfx)
+            .add_observer(play_music);
     }
 }
 
-impl FromWorld for SoundEffects {
-    fn from_world(world: &mut World) -> Self {
-        let assets = world.resource::<AssetServer>();
-        let sound = |volume, src| SoundEffect {
-            handle: assets.load(src),
-            volume,
+fn load_audio(mut cmd: Commands, assets: Res<AssetServer>) {
+    cmd.insert_resource(AudioAssets {
+        crash: assets.load("crash.wav"),
+        click: assets.load("ui-button-cassette-eject-click-fast-heavy-01.wav"),
+        flap: assets.load("creature-skeleton-attack-weapon-swing-whoosh-light-02.wav"),
+        score: assets.load("coin.wav"),
+        bg_track_1: assets.load("atmo-forest-birds-strong-wind-01.wav"),
+    });
+}
+
+fn play_sfx(
+    e: On<PlaySfx>,
+    assets: Res<AudioAssets>,
+    settings: Res<SoundSettings>,
+    mut cmd: Commands,
+) {
+    use PlaySfx::*;
+    let requested_sfx = *e.event();
+    let (source, decibels) = match requested_sfx {
+        Crash => (&assets.crash, 0.0),
+        Click => (&assets.click, 0.0),
+        Flap => (&assets.flap, 0.0),
+        Score => (&assets.score, 0.0),
+    };
+
+    let volume = settings.volume(AudioChannel::Sfx, Volume::Decibels(decibels));
+
+    cmd.spawn((
+        AudioPlayer::new(source.clone()),
+        PlaybackSettings::DESPAWN.with_volume(volume),
+        AudioChannel::Sfx,
+        BaseVolume(volume),
+    ));
+}
+
+fn play_music(
+    e: On<PlayMusic>,
+    assets: Res<AudioAssets>,
+    settings: Res<SoundSettings>,
+    currently_playing: Query<Entity, With<BackgroundMusic>>,
+    mut cmd: Commands,
+) {
+    for entity in currently_playing {
+        cmd.entity(entity).despawn();
+    }
+
+    use PlayMusic::*;
+    let requested_music = *e.event();
+    let (source, decibels) = match requested_music {
+        Track1 => (&assets.bg_track_1, 0.0),
+    };
+
+    let volume = settings.volume(AudioChannel::Music, Volume::Decibels(decibels));
+
+    cmd.spawn((
+        AudioPlayer::new(source.clone()),
+        PlaybackSettings::LOOP.with_volume(volume),
+        AudioChannel::Music,
+        BackgroundMusic,
+        BaseVolume(volume),
+    ));
+}
+
+fn update_volumes(
+    settings: Res<SoundSettings>,
+    mut audio: Query<(
+        &mut PlaybackSettings,
+        &AudioChannel,
+        &BaseVolume,
+        Option<&mut AudioSink>,
+    )>,
+) {
+    for (mut playback, channel, base_volume, sink) in &mut audio {
+        let volume = settings.volume(*channel, base_volume.0);
+
+        // Audio that hasn't started playing yet.
+        playback.volume = volume;
+
+        // Audio that is already playing.
+        if let Some(mut sink) = sink {
+            sink.set_volume(volume);
+        }
+    }
+}
+
+impl SoundSettings {
+    fn volume(&self, channel: AudioChannel, base: Volume) -> Volume {
+        let channel_volume = match channel {
+            AudioChannel::Music => self.music,
+            AudioChannel::Sfx => self.sfx,
         };
-        SoundEffects {
-            flap: sound(
-                0.2,
-                "creature-skeleton-attack-weapon-swing-whoosh-light-02.wav",
-            ),
-            crash: sound(1.0, "crash.wav"),
-            click: sound(1.0, "ui-button-cassette-eject-click-fast-heavy-01.wav"),
-            point: sound(0.2, "coin.wav"),
+
+        base * Volume::Linear(channel_volume.powi(2))
+    }
+
+    pub fn set_volume(&mut self, channel: AudioChannel, mut value: f32) {
+        value = value.clamp(0.0, 1.0);
+        match channel {
+            AudioChannel::Music => self.music = value,
+            AudioChannel::Sfx => self.sfx = value,
         }
-    }
-}
-
-impl FromWorld for BackgroundTracks {
-    fn from_world(world: &mut World) -> Self {
-        let assets = world.resource::<AssetServer>();
-        BackgroundTracks {
-            tracks: vec![assets.load("atmo-forest-birds-strong-wind-01.wav")],
-        }
-    }
-}
-
-impl SoundEffect {
-    pub fn play_new(&self) -> impl Bundle {
-        (
-            AudioPlayer::new(self.handle.clone()),
-            PlaybackSettings {
-                mode: bevy::audio::PlaybackMode::Despawn,
-                volume: bevy::audio::Volume::Linear(self.volume),
-                ..default()
-            },
-        )
-    }
-}
-
-impl BackgroundTracks {
-    pub fn play_next(&self) -> impl Bundle {
-        (
-            AudioPlayer::new(self.tracks[0].clone()),
-            PlaybackSettings {
-                mode: bevy::audio::PlaybackMode::Loop,
-                volume: bevy::audio::Volume::Linear(0.05),
-                ..default()
-            },
-        )
     }
 }

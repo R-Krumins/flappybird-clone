@@ -5,13 +5,13 @@ use bevy::{
     ui::Pressed,
     ui_widgets::{
         Activate, Button, Slider, SliderRange, SliderStep, SliderThumb, SliderValue, TrackClick,
-        ValueChange,
+        ValueChange, slider_self_update,
     },
 };
 
 use crate::{
-    GameState::{self, Menu},
-    SoundEffects,
+    GameState,
+    sound::{AudioChannel, PlaySfx, SoundSettings},
 };
 
 pub struct MenuPlugin;
@@ -24,19 +24,20 @@ enum MenuPage {
     Settings,
 }
 
-#[derive(Component, Clone, Copy)]
-enum VolumeControl {
-    Background,
-    SFX,
-}
-
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.add_sub_state::<MenuPage>()
             .add_systems(OnEnter(MenuPage::Main), main_menu_scene.spawn())
             .add_systems(OnEnter(GameState::GameOver), game_over_menu_scene.spawn())
             .add_systems(OnEnter(MenuPage::Settings), settings_menu_scene.spawn())
-            .add_systems(Update, (update_button_visuals, play_button_sound));
+            .add_systems(
+                Update,
+                (
+                    update_button_visuals,
+                    update_slider_visuals,
+                    play_button_sound,
+                ),
+            );
     }
 }
 
@@ -89,9 +90,9 @@ fn settings_menu_scene() -> impl Scene {
                 font_smoothing: FontSmoothing::None,
             }
             --
-            @volume_slider("Background", VolumeControl::Background, 0.5)
+            @volume_slider("Background", AudioChannel::Music, 0.5)
             --
-            @volume_slider("SFX", VolumeControl::SFX, 0.5)
+            @volume_slider("Sound Effects", AudioChannel::Sfx, 0.5)
         ]
     }
 }
@@ -138,16 +139,6 @@ fn button(text: &str) -> impl Scene {
             }}
 
         }
-        //BoxShadow(vec![
-         //   ShadowStyle {
-          //      color: Color::BLACK.with_alpha(0.2),
-           //     x_offset: px(-6),
-            //    y_offset: px(12),
-             //   blur_radius: px(0),
-              //  spread_radius: px(-16),
-               // ..default()
-            //}
-        //])
         Children [
             Text(text)
             Node {
@@ -163,7 +154,7 @@ fn button(text: &str) -> impl Scene {
     }
 }
 
-fn volume_slider(text: &str, control: VolumeControl, value: f32) -> impl Scene {
+fn volume_slider(text: &str, channel: AudioChannel, value: f32) -> impl Scene {
     bsn! {
         Node {
             display: Display::Block
@@ -175,7 +166,6 @@ fn volume_slider(text: &str, control: VolumeControl, value: f32) -> impl Scene {
                 font_smoothing: FontSmoothing::None,
             }
             --
-            control
             Slider {
                 track_click: TrackClick::Snap
             }
@@ -187,22 +177,23 @@ fn volume_slider(text: &str, control: VolumeControl, value: f32) -> impl Scene {
                 height: px(16)
             }
             BackgroundColor(Color::srgb(0.2, 0.2, 0.2))
-            on(change_volume)
+            on(move |e: On<ValueChange<f32>>, mut settings: ResMut<SoundSettings>| {
+                settings.set_volume(channel, e.value);
+            })
+            on(slider_self_update)
             Children [
-                SliderThumb
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: px(16),
-                    height: px(16),
-                    left: px(value * 184.0)
-                }
-                BackgroundColor(Color::WHITE)
-            ]
+               SliderThumb
+               Node {
+                   position_type: PositionType::Absolute,
+                   width: px(16),
+                   height: px(16),
+                   left: px(value * 184.0)
+               }
+               BackgroundColor(Color::WHITE)
+           ]
         ]
     }
 }
-
-fn change_volume(_: On<ValueChange<f32>>) {}
 
 fn update_button_visuals(
     buttons: Query<(&mut ImageNode, Has<Pressed>, &Children), With<Button>>,
@@ -221,12 +212,21 @@ fn update_button_visuals(
     }
 }
 
-fn play_button_sound(
-    buttons: Query<Entity, (With<Button>, Added<Pressed>)>,
-    sound_effects: Res<SoundEffects>,
-    mut cmd: Commands,
-) {
+fn play_button_sound(buttons: Query<Entity, (With<Button>, Added<Pressed>)>, mut cmd: Commands) {
     for _ in &buttons {
-        cmd.spawn(sound_effects.click.play_new());
+        cmd.trigger(PlaySfx::Click);
+    }
+}
+
+fn update_slider_visuals(
+    sliders: Query<(&SliderValue, &Children), Changed<SliderValue>>,
+    mut thumbs: Query<&mut Node, With<SliderThumb>>,
+) {
+    for (value, children) in &sliders {
+        for child in children.iter() {
+            if let Ok(mut node) = thumbs.get_mut(child) {
+                node.left = px(value.0 * 184.0);
+            }
+        }
     }
 }
