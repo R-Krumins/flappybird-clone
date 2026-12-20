@@ -95,6 +95,9 @@ fn spawn_settings_menu(mut cmd: Commands, settings: Res<SoundSettings>) {
             @volume_slider("Sound Effects", AudioChannel::Sfx, settings.sfx)
             --
             @button("Back")
+            Node {
+                margin: UiRect::top(px(32))
+            }
             on(|_: On<Activate>, mut next_state: ResMut<NextState<MenuPage>>|
                 next_state.set(MenuPage::Main)
             )

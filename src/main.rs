@@ -14,7 +14,7 @@ use crate::{pipes::PipesPlugin, sound::SoundPlugin};
 pub const CANVAS_SIZE: Vec2 = Vec2::new(480.0, 270.0);
 pub const PLAYER_SIZE: f32 = 25.0;
 pub const PLAYER_START_POS: Vec3 = Vec3::new(-CANVAS_SIZE.x / 4.0, 0.0, 5.0);
-pub const GROUND_HEIGHT: f32 = 16.0;
+pub const GROUND_HEIGHT: f32 = 48.0;
 
 mod background;
 mod menu;
@@ -120,6 +120,9 @@ fn setup(mut cmd: Commands, mut font: ResMut<Assets<Font>>) {
     ));
 
     // Score Display
+    let score_font = font.add(Font::from_bytes(
+        include_bytes!("../assets/font_outlined.ttf").to_vec(),
+    ));
     cmd.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -131,10 +134,7 @@ fn setup(mut cmd: Commands, mut font: ResMut<Assets<Font>>) {
         children![(
             ScoreDisplay,
             Text::new("0"),
-            TextFont {
-                font_size: FontSize::Px(96.0),
-                ..default()
-            },
+            TextFont::from_font_size(FontSize::Px(96.0)).with_font(score_font),
         )],
     ));
 

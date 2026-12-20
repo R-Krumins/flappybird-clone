@@ -36,12 +36,10 @@ fn spawn_background(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<BackgroundMaterial>>,
 ) {
-    cmd.spawn(
-        (Sprite {
-            image: assets.load("background.png"),
-            ..default()
-        }),
-    );
+    cmd.spawn(Sprite {
+        image: assets.load("background.png"),
+        ..default()
+    });
 
     // MIDGROUND
     cmd.spawn((

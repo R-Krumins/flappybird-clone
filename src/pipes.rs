@@ -53,7 +53,8 @@ fn spawn_pipes(mut cmd: Commands, assets: Res<AssetServer>, time: Res<Time>) {
         ..default()
     });
 
-    let gap_y_pos = (time.elapsed_secs() * 4.2309875).sin() * CANVAS_SIZE.y / 4. + GROUND_HEIGHT;
+    let gap_y_pos =
+        (time.elapsed_secs() * 4.2309875).sin() * CANVAS_SIZE.y / 4. + GROUND_HEIGHT * 0.5;
 
     cmd.spawn((
         PipeColumn,
@@ -125,7 +126,7 @@ fn check_column_collisions(
     for (entity, transform, score_zone) in &columns {
         let position = transform.translation.xy();
 
-        let top = Aabb2d::new(position + Vec2::Y * offset, half_pipe);
+        let mut top = Aabb2d::new(position + Vec2::Y * offset, half_pipe);
         let middle = Aabb2d::new(position, Vec2::new(2.0, PIPE_GAP_SIZE / 2.0));
         let bottom = Aabb2d::new(position - Vec2::Y * offset, half_pipe);
 
@@ -143,6 +144,8 @@ fn check_column_collisions(
             RED,
         );
 
+        // Keep the debug rectangle finite, but block flight above the sprite.
+        top.max.y = f32::INFINITY;
         if bird.intersects(&top) || bird.intersects(&bottom) {
             cmd.trigger(crate::DiedEvent);
             break;
